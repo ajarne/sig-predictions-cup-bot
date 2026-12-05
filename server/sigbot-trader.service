@@ -1,0 +1,26 @@
+# systemd unit for trader.py. Mode comes from /etc/default/sigbot-trader, e.g.
+#   TRADER_ARGS=--live          real orders
+#   TRADER_ARGS=--dry-run       real account read, nothing sent
+#   (empty or missing file)     practice with a paper portfolio
+# Install:  sudo cp server/sigbot-trader.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Start:    sudo systemctl start sigbot-trader      (enable to start on boot)
+# Watch:    tail -f /home/ubuntu/sig-bot/data/trader/service.log ; cat /home/ubuntu/sig-bot/data/trader/status.txt
+# Stop:     sudo systemctl stop sigbot-trader   (or create data/trader/STOP, which also cancels open orders when live)
+[Unit]
+Description=SIG Predictions Cup trader
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/sig-bot
+EnvironmentFile=-/etc/default/sigbot-trader
+ExecStart=/opt/sigbot/venv/bin/python3 -u trader.py --interval 20 $TRADER_ARGS
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:/home/ubuntu/sig-bot/data/trader/service.log
+StandardError=append:/home/ubuntu/sig-bot/data/trader/service.log
+
+[Install]
+WantedBy=multi-user.target

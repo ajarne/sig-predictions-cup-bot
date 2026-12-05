@@ -1,0 +1,14 @@
+# secrets and per-machine files: the server gets .env and sig_config.json from its private S3 bucket
+.env
+.env.*
+*.pem
+*.key
+*.log
+.venv/
+.DS_Store
+sig_config.json
+mapping_overrides.json
+data/
+__pycache__/
+*.pyc
+sig_openapi.json

@@ -1,0 +1,40 @@
+#!/bin/bash
+# sig-bot server, first boot (runs once as root). Afterwards it is managed through AWS Systems Manager:
+# no open ports, no SSH keys. Code arrives through the private S3 bucket (`sigbot pull`).
+set -eux
+export DEBIAN_FRONTEND=noninteractive
+APT="apt-get -o DPkg::Lock::Timeout=600 -y"
+$APT update
+$APT install python3-venv python3-pip
+install -d -o ubuntu -g ubuntu /opt/sigbot /home/ubuntu/sig-bot
+sudo -u ubuntu -H python3 -m venv /opt/sigbot/venv
+sudo -u ubuntu -H /opt/sigbot/venv/bin/pip install --quiet --upgrade pip boto3 websockets certifi
+
+cat > /etc/profile.d/sigbot.sh <<'SIGBOT_EOF'
+export SIGBOT_BUCKET=__BUCKET__
+export AWS_DEFAULT_REGION=__REGION__
+export PATH=/opt/sigbot/venv/bin:$PATH
+SIGBOT_EOF
+
+cat > /opt/sigbot/s3io.py <<'SIGBOT_EOF'
+__S3IO_PY__
+SIGBOT_EOF
+
+cat > /usr/local/bin/sigbot <<'SIGBOT_EOF'
+#!/bin/bash
+# sigbot pull | sigbot push FILE... | sigbot run 'command'
+# always runs as the ubuntu user, inside ~/sig-bot, with the bot's Python environment
+set -e
+if [ "$(id -un)" != ubuntu ]; then exec sudo -u ubuntu -H "$0" "$@"; fi
+source /etc/profile.d/sigbot.sh
+cd /home/ubuntu/sig-bot
+case "$1" in
+  pull) exec python3 /opt/sigbot/s3io.py pull ;;
+  push) shift; exec python3 /opt/sigbot/s3io.py push "$@" ;;
+  run)  shift; exec bash -c "$*" ;;
+  *) echo "usage: sigbot pull | sigbot push FILE... | sigbot run 'command'"; exit 2 ;;
+esac
+SIGBOT_EOF
+chmod 755 /usr/local/bin/sigbot
+chown -R ubuntu:ubuntu /opt/sigbot
+touch /opt/sigbot/READY
